@@ -35,6 +35,15 @@ When prose conflicts with implementation, prefer source code, runtime schemas, a
 - Keep Node APIs out of the embedded entry and its transitive imports.
 - Keep root/developer instructions out of `templates/base/AGENTS.md`.
 
+## Branch and Release Policy
+
+- Begin each change from an updated `develop` and create a focused `feature/<topic>` branch.
+- Do not commit or push directly to `develop` or `main`; both are protected long-lived branches.
+- Before opening a pull request into `develop`, run `npm run typecheck` and `npm test -- --reporter=dot` and address failures rather than bypassing checks.
+- Merge feature pull requests into `develop` with squash merge after Feature CI succeeds.
+- Use `develop → main` as the only release promotion path. Integration CI must succeed before the release pull request is merged.
+- Never force-push or delete `develop` or `main`, and never disable or override required checks to complete a merge.
+
 ## Documentation Rules
 
 - Keep `docs/README.md` as the only top-level document under `docs/`.

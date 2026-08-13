@@ -23,6 +23,23 @@ Start at [docs/README.md](docs/README.md):
 
 Historical analyses, completed plans, measurements, and unused assets live under `docs/archive/` and are not current contracts.
 
+## Branch Workflow
+
+- `main` is the protected release branch. Only a reviewed pull request from `develop` may update it.
+- `develop` is the protected integration and large-scale test branch. Feature work enters it through reviewed pull requests.
+- `feature/<topic>` branches are created from an up-to-date `develop` and are used for implementation and small-scale validation.
+
+Start work with:
+
+```bash
+git fetch origin
+git switch develop
+git pull --ff-only
+git switch -c feature/<topic>
+```
+
+Before opening `feature/<topic> → develop`, run at least `npm run typecheck` and `npm test -- --reporter=dot`. Promotion from `develop → main` additionally requires the integration workflow, including the embedded build, package inspection, and Rust workspace tests. Use squash merges and never push directly to, force-push, or delete `develop` or `main`.
+
 ## Quick Start
 
 Requirements: Node.js 20 or newer and npm.

@@ -47,8 +47,8 @@ feature/* ── pull request ──> develop ── release pull request ──
 
 检查：
 
-1. `source-policy`：PR head 必须匹配 `feature/**`；
-2. `typescript`：Node 20、`npm ci`、`npm run typecheck`、`npm test -- --reporter=dot`。
+1. `feature-source-policy`：PR head 必须匹配 `feature/**`；
+2. `feature-typescript`：Node 20、`npm ci`、`npm run typecheck`、`npm test -- --reporter=dot`。
 
 Feature CI 不运行 Rust、Embedded bundle 和 npm pack，用于快速反馈。真实 LLM/capability suite 仍是显式凭据环境中的人工或受控任务。
 
@@ -63,9 +63,9 @@ Feature CI 不运行 Rust、Embedded bundle 和 npm pack，用于快速反馈。
 
 检查：
 
-1. `source-policy`：指向 main 的 PR head 必须严格等于 `develop`；
-2. `typescript`：Node 20、`npm ci`、typecheck、默认 Vitest、Embedded build 和 `npm pack --dry-run`；
-3. `rust`：稳定 Rust 工具链，运行 `cargo test --workspace -- --skip web_fetch_returns_error_for_unreachable_url`。
+1. `integration-source-policy`：指向 main 的 PR head 必须严格等于 `develop`；
+2. `integration-typescript`：Node 20、`npm ci`、typecheck、默认 Vitest、Embedded build 和 `npm pack --dry-run`；
+3. `integration-rust`：稳定 Rust 工具链，运行 `cargo test --workspace -- --skip web_fetch_returns_error_for_unreachable_url`。
 
 过滤项是当前已记录的环境敏感网络断言；修复为受控本地测试后应移除过滤。
 
@@ -77,8 +77,8 @@ Feature CI 不运行 Rust、Embedded bundle 和 npm pack，用于快速反馈。
 
 - 必须通过 pull request 合并；
 - 不强制人工 approval，避免单维护者无法批准自己的 PR；
-- 必须通过 `Feature checks / source-policy`；
-- 必须通过 `Feature checks / typescript`；
+- 必须通过 `feature-source-policy`；
+- 必须通过 `feature-typescript`；
 - status checks 使用 strict 模式，要求基于最新 develop；
 - 禁止直接 push、force-push 和删除。
 
@@ -86,9 +86,9 @@ Feature CI 不运行 Rust、Embedded bundle 和 npm pack，用于快速反馈。
 
 - 必须通过 pull request 合并；
 - 不强制人工 approval；
-- 必须通过 `Integration checks / source-policy`，保证来源为 develop；
-- 必须通过 `Integration checks / typescript`；
-- 必须通过 `Integration checks / rust`；
+- 必须通过 `integration-source-policy`，保证来源为 develop；
+- 必须通过 `integration-typescript`；
+- 必须通过 `integration-rust`；
 - status checks 使用 strict 模式；
 - 禁止直接 push、force-push 和删除。
 
