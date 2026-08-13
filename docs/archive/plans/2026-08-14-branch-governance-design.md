@@ -2,7 +2,7 @@
 
 > **设计日期**：2026-08-14
 > **适用仓库**：`Prismer-AI/luminclaw`
-> **状态**：已确认，待实施
+> **状态**：已实施（2026-08-14）
 
 ## 1. 目标
 
@@ -123,3 +123,11 @@ GitHub classic branch protection 本身不能限定 PR 来源分支，因此由 
 - 本地工作树干净，停留在最新 develop。
 
 若 CI 失败，停止合并并修复 feature；若保护 API 拒绝配置，保留已推送分支并报告具体规则，不用管理员权限绕过失败检查。任何远端分支删除只针对已合并的 `feature/docs-reorganization`。
+
+## 10. 实施记录
+
+- PR #1 已按 `feature/docs-reorganization → develop` 路径通过 Feature CI 并 squash merge；
+- develop 合并提交 `cc110b7` 的 Integration CI 已通过 TypeScript、Embedded、npm pack 和 Rust 检查；
+- main 保持在发布基线 `9f1bf56`，未接收本次文档与治理变更；
+- develop 和 main 的 required checks、PR、strict、线性历史、对话解决、管理员约束及禁止 force-push/delete 均已通过 GitHub API 核验；
+- 仓库默认分支仍为 main，且已启用 PR 合并后自动删除 head branch。
