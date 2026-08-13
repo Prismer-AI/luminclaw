@@ -20,19 +20,19 @@
 ## Features
 
 - **Agent loop** — tool calling, sub-agent delegation, doom-loop detection, context guard
-- **Dual-loop mode** (`LUMIN_LOOP_MODE=dual`) — async task execution decoupled from the dialogue loop. User messages enqueue into running tasks, `task.progress` streams per iteration, tasks survive server restart via disk-backed transcripts, `POST /v1/tasks/:id/resume` picks up from the last persisted turn
+- **Dual-loop mode** (`LUMIN_LOOP_MODE=dual`) — background task execution, message queueing, task polling, cancellation, and basic restart recovery. See the [architecture guide](docs/architecture/DUAL_LOOP_ARCHITECTURE.md) for current delivery, persistence, and concurrency limits
 - **Structured cancel** — `POST /v1/tasks/:id/cancel` with `AbortReason` propagation; in-flight LLM fetch and tool executions honor the signal; dangling tool calls are synthesized as `[Aborted: <reason>]` so history stays well-formed
 - **Permission modes** — `default` / `plan` / `auto` / `bypass`. Dual-loop runs in `auto` (auto-denies `requiresUserInteraction` tools). `enter_plan_mode` / `exit_plan_mode` tools flip the mode mid-conversation
 - **OpenAI-compatible** — works with any `/chat/completions` endpoint (OpenAI, Anthropic, Ollama, etc.)
-- **File-based memory** — keyword recall, zero vector DB dependency. Beats Letta/MemGPT on LoCoMo (86% vs 74%). Cross-task knowledge: `WorldModel.knowledgeBase` facts persisted to MemoryStore on task completion, recalled on next task start
+- **File-based memory** — keyword recall with zero vector DB dependency, plus cross-task WorldModel fact persistence. Current behavior and historical benchmark scope are documented in the [memory guide](docs/architecture/MEMORY.md)
 - **Context compaction** — automatic fact extraction + LLM summarization when context overflows
 - **Lifecycle hooks** — `before_prompt`, `before_tool`, `after_tool`, `agent_end`
 - **Skills** — installable SKILL.md extensions with ClawHub (pure JS git clone)
 - **Channels** — Telegram, Cloud IM adapters (auto-detected from env)
-- **HTTP + WebSocket gateway** — zero external dependencies, real-time streaming
+- **HTTP + WebSocket gateway** — zero external server-framework dependencies; protocol and dual-loop streaming limits are documented in the [API reference](docs/reference/API.md)
 - **CLI** — `lumin agent`, `lumin serve`, `lumin health`
-- **~4,900 LOC** — single production dependency (Zod)
-- **Capability-validated** — end-to-end dual-loop tests C1 (dialogue decoupling), C3 (polling), C4 (reliable cancel), C5 (per-iteration progress), C6 (concurrent isolation), C7 (cross-task knowledge) all pass against a real LLM. Run with `RUN_CAPABILITY_TESTS=1 npx vitest run tests/capability/`
+- **Small production dependency surface** — one direct production dependency (Zod)
+- **Capability suites included** — real-LLM checks are opt-in and require explicit credentials/flags; see the [verification status](docs/operations/TEST_COVERAGE.md)
 
 ## Quick Start
 
@@ -173,7 +173,7 @@ import { PrismerAgent } from '@prismer/agent-core/agent';
 import { OpenAICompatibleProvider } from '@prismer/agent-core/provider';
 import { ToolRegistry } from '@prismer/agent-core/tools';
 import { SessionStore } from '@prismer/agent-core/session';
-import { MemoryStore, FileMemoryBackend } from '@prismer/agent-core/memory';
+import { FileMemoryBackend, MemoryStore } from '@prismer/agent-core';
 import { HookRegistry } from '@prismer/agent-core/hooks';
 import { EventBus } from '@prismer/agent-core/sse';
 import { loadConfig } from '@prismer/agent-core/config';
@@ -194,12 +194,12 @@ Zero-dependency file-based memory with keyword recall. Tested on the [LoCoMo](ht
 Zero-dependency keyword search + strong LLM outperforms Letta's embedding+rerank pipeline.
 
 ```typescript
-import { MemoryStore } from '@prismer/agent-core/memory';
+import { FileMemoryBackend, MemoryStore } from '@prismer/agent-core';
 
-const memory = new MemoryStore('./workspace');
+const memory = new MemoryStore(new FileMemoryBackend('./workspace'));
 await memory.store('The calibration coefficient is 0.03847', ['numeric']);
 const results = await memory.search('calibration coefficient');
-console.log(results); // [{ content: '...', score: 1.0, tags: ['numeric'] }]
+console.log(results); // [{ text: '...', score: 1.0, tags: ['numeric'] }]
 ```
 
 ## Workspace Templates
@@ -229,7 +229,7 @@ Each skill is a directory with a `SKILL.md` file (YAML frontmatter + markdown bo
 
 ## API Reference
 
-See [docs/API.md](docs/API.md) for the complete HTTP, WebSocket, and IPC protocol documentation.
+See [docs/reference/API.md](docs/reference/API.md) for the complete HTTP, WebSocket, and IPC protocol documentation.
 
 ## Contributing
 
