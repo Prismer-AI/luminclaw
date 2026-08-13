@@ -4,7 +4,7 @@
  * Run with: RUN_CAPABILITY_TESTS=1 npx vitest run tests/capability/
  *
  * Each test instantiates a fresh DualLoopAgent and exercises one capability
- * from `docs/superpowers/plans/2026-04-13-dual-loop-audit-and-roadmap.md` §2.
+ * from `docs/archive/plans/2026-04-13-dual-loop-audit-and-roadmap.md` §2.
  *
  * These tests are intentionally model-agnostic — they use `waitUntil` polling
  * for state transitions rather than fixed sleeps, so they pass under both

@@ -6,7 +6,7 @@
  * iteration boundaries via {@link MessageQueue.drainForTask}.
  *
  * This is the single architectural primitive that decouples dialogue latency
- * from task execution duration — see `docs/superpowers/plans/2026-04-13-dual-loop-architecture-design.md`
+ * from task execution duration — see `docs/archive/plans/2026-04-13-dual-loop-architecture-design.md`
  * Pattern 1.
  *
  * @module task/message-queue

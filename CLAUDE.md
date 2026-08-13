@@ -1,166 +1,137 @@
-# CLAUDE.md — @prismer/agent-core
+# CLAUDE.md — Lumin Agent Core
 
 ## Project Overview
 
-`@prismer/agent-core` is a lightweight, standalone agent runtime (~4,900 LOC TypeScript).
-OpenAI-compatible, zero heavy dependencies (only Zod). Designed for the
-[Prismer.AI](https://prismer.ai) academic research platform but works independently
-as a general-purpose agent framework.
+`@prismer/agent-core` is a standalone agent runtime with three delivery surfaces:
 
-**npm**: `@prismer/agent-core` v0.3.1
-**Repository**: https://github.com/prismer-ai/agent-core
-**Main project**: gitlab.app:prismer/library (this repo is at `docker/agent/`)
-**License**: MIT
+- Node.js/TypeScript, the primary implementation and public npm package;
+- a Rust workspace containing `lumin-core` and `lumin-server` with partial feature parity;
+- a Node-free embedded TypeScript entry for JavaScriptCore, Hermes, and Electron hosts.
+
+The package version is defined by `package.json` and `src/version.ts`. Use the dated [project status audit](docs/operations/PROJECT_STATUS.md) for current source size, test results, security findings, and known gaps instead of copying those values here.
+
+## Documentation
+
+Start at [docs/README.md](docs/README.md):
+
+- [API reference](docs/reference/API.md)
+- [single/dual-loop architecture](docs/architecture/DUAL_LOOP_ARCHITECTURE.md)
+- [memory architecture](docs/architecture/MEMORY.md)
+- [tool completion invariants](docs/architecture/TOOL_COMPLETION_INVARIANTS.md)
+- [project status](docs/operations/PROJECT_STATUS.md)
+- [test and verification status](docs/operations/TEST_COVERAGE.md)
+
+Historical analyses, completed plans, measurements, and unused assets live under `docs/archive/` and are not current contracts.
 
 ## Quick Start
 
-```bash
-npm install
-npx tsc                  # Compile TypeScript
-npm test                 # Run all tests (vitest)
+Requirements: Node.js 20 or newer and npm.
 
-# Run agent CLI
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+Run the CLI after building:
+
+```bash
 node dist/cli.js agent --message "Hello"
-node dist/cli.js serve --port 3001    # Start HTTP + WebSocket server
+node dist/cli.js serve --port 3001
+node dist/cli.js health --url http://localhost:3001
 ```
 
-## Architecture
+Development mode:
 
-### Source Layout
-
+```bash
+npm run dev -- agent --message "Hello"
+npm run dev -- serve --port 3001
 ```
+
+Agent calls require an OpenAI-compatible provider configuration. Server startup itself may succeed without a key, but the health endpoint currently reports missing provider/plugin configuration as degraded; see the API reference.
+
+## Source Layout
+
+```text
 src/
-├── agent.ts          # Core agent loop (LLM → tool → response cycle)
-├── server.ts         # HTTP + WebSocket gateway (SSE streaming)
-├── index.ts          # runAgent() entry + PromptBuilder + module exports
-├── provider.ts       # OpenAI-compatible LLM client + FallbackProvider
-├── prompt.ts         # Dynamic system prompt builder (SOUL.md / TOOLS.md / Skills)
-├── cli.ts            # CLI entry point
-├── sse.ts            # EventBus + SSE writer (Zod schemas)
-├── version.ts        # Centralized version string (single source of truth)
-├── agents.ts         # Sub-agent registry (6 built-in agents)
-├── skills.ts         # SKILL.md loader + YAML frontmatter
-├── compaction.ts     # Context overflow → memory flush → LLM summarize
-├── session.ts        # Session management + directive accumulation
-├── workspace.ts      # Workspace config (AGENTS.md/USER.md)
-├── memory.ts         # File-based persistent memory (keyword recall)
-├── hooks.ts          # Lifecycle hooks (before_prompt, before_tool, after_tool, agent_end)
-├── config.ts         # Runtime configuration from env vars
-├── tools.ts          # Tool registry interface
-├── directives.ts     # UI directive types
-├── observer.ts       # Event type definitions
-├── ipc.ts            # Inter-process communication
-├── log.ts            # Structured logging
-├── schemas.ts        # Zod schema exports
-├── channels/         # Communication adapters
-│   ├── types.ts      # ChannelAdapter interface
-│   ├── manager.ts    # Auto-detect from env vars
-│   ├── cloud-im.ts   # Prismer Cloud IM (SSE)
-│   └── telegram.ts   # Telegram Bot (long-polling)
-└── tools/
-    ├── index.ts      # Tool registry
-    ├── loader.ts     # prismer-workspace plugin adapter
-    └── clawhub.ts    # Pure JS skill installer (git clone)
-```
+├── agent.ts                    core AsyncGenerator agent loop
+├── index.ts                    Node runtime composition and public exports
+├── embedded.ts                 Node-free embedded runtime factory
+├── server.ts / cli.ts / ipc.ts HTTP, WebSocket, CLI, and IPC entrypoints
+├── provider.ts                 OpenAI-compatible and fallback providers
+├── tools.ts / tools/           registry, built-ins, plan mode, plugin loader
+├── loop/                       single/dual loop adapters and task UI routing
+├── task/                       task state, store, queue, and disk metadata
+├── memory.ts                   cross-platform memory facade/interfaces
+├── memory-file-backend.ts      Node-only Markdown file backend
+├── world-model/                dual-loop world model and handoff builder
+├── channels/                   Telegram and Prismer Cloud IM adapters
+└── prompt.ts / workspace.ts    dynamic workspace prompt composition
 
-### Templates
+rust/
+├── Cargo.toml                  workspace definition
+└── crates/
+    ├── lumin-core/             Rust runtime library
+    └── lumin-server/           Rust HTTP/WebSocket server
 
-```
 templates/
-├── base/             # Default workspace templates
-│   ├── AGENTS.md     # Agent priority/routing config
-│   ├── USER.md       # User preferences
-│   ├── SOUL.md       # Agent personality/identity
-│   ├── TOOLS.md      # Available tools reference
-│   └── HEARTBEAT.md  # Health check format
-├── lite/             # Minimal template
-├── researcher/       # Academic researcher template
-├── mathematician/    # Theorem-proving template
-└── financial-analyst/ # Quantitative analysis template
+└── base/AGENTS.md              runtime workspace prompt template
 ```
 
-### Docker Integration
+The root `AGENTS.md` is a repository collaboration guide. It is intentionally different from `templates/base/AGENTS.md`, which is copied into user workspaces and becomes model prompt content.
 
-```
-Dockerfile.lumin      # Container image build (base: prismer-academic + lumin + plugins)
-lumin-entrypoint.sh   # Container entrypoint (starts lumin serve + container gateway)
-```
+## Runtime Modes
 
-## Key Concepts
+| Mode | Selection | Completion model |
+|------|-----------|------------------|
+| `single` | default | request waits for the final agent result |
+| `dual` | `LUMIN_LOOP_MODE=dual` | request returns a task ID; clients poll task state/result |
+| embedded | `@prismer/agent-core/embedded` | injected provider/tools/memory, single-loop only |
 
-### Agent Loop
-`agent.ts` implements the core loop: prompt LLM → execute tool calls → accumulate response → repeat until done. Supports sub-agent delegation, doom-loop detection, and context guard.
+Do not assume TypeScript/Rust feature parity or that internal EventBus events are all forwarded over WebSocket. Consult the architecture and API documents before changing protocol behavior.
 
-### Compaction
-When context exceeds `MAX_CONTEXT_CHARS` (default 600K), the compaction system:
-1. Flushes extractable facts to memory (`{workspace}/.prismer/memory/YYYY-MM-DD.md`)
-2. LLM-summarizes the conversation
-3. Injects the summary as a compact message pair
+## Configuration
 
-### Thinking Control
-`/think` and `/nothink` directives control provider-level thinking:
-- Kimi: `enable_thinking` parameter
-- Claude: `thinking.budget_tokens`
+Configuration is validated in `src/config.ts`. Common environment variables:
 
-### Workspace Config
-- `AGENTS.md` (priority 9) + `USER.md` (priority 3.5) are loaded into the system prompt
-- Modifying `AGENTS.md` changes agent behavior immediately
+| Variable | Purpose |
+|----------|---------|
+| `OPENAI_API_KEY` | provider credential |
+| `OPENAI_API_BASE_URL` | OpenAI-compatible endpoint |
+| `AGENT_DEFAULT_MODEL` | default model identifier |
+| `MODEL_FALLBACK_CHAIN` | comma-separated fallback models |
+| `WORKSPACE_DIR` | workspace root |
+| `PRISMER_PLUGIN_PATH` | optional workspace plugin entry |
+| `LUMIN_PORT` | server port |
+| `LUMIN_LOOP_MODE` | `single` or `dual` |
+| `MAX_CONTEXT_CHARS` | context character budget |
+| `APPROVAL_TIMEOUT_MS` | sensitive-tool approval timeout |
+| `PRISMER_ENABLED_MODULES` | comma-separated tool module filter |
+| `LOG_LEVEL` / `DEBUG` | logging controls |
 
-### Channels
-ChannelAdapter interface + auto-detection from env vars:
-- `TELEGRAM_BOT_TOKEN` → TelegramAdapter (long-polling)
-- `PRISMER_IM_*` → CloudIMAdapter (SSE)
+Some schema fields are not fully wired into runtime selection. Check `src/config.ts`, its consumers, and the project-status audit before documenting a setting as operational.
 
-### Skills
-SKILL.md files with YAML frontmatter define installable skills.
-ClawHub integration: `lumin skill install <url>` (pure JS git clone, no external CLI).
+## Verification
 
-## Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `OPENAI_API_KEY` | LLM provider API key | required |
-| `OPENAI_API_BASE_URL` | LLM provider base URL | `https://api.openai.com/v1` |
-| `AGENT_DEFAULT_MODEL` | Default model ID | `gpt-4o` |
-| `WORKSPACE_DIR` | Working directory | `./workspace` |
-| `LUMIN_PORT` | HTTP/WS server port | `3001` |
-| `MAX_CONTEXT_CHARS` | Compaction threshold | `600000` |
-| `PRISMER_PLUGIN_PATH` | Path to workspace plugin | — |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot token (optional) | — |
-| `PRISMER_IM_BASE_URL` | Cloud IM base URL (optional) | — |
-| `PRISMER_IM_CONVERSATION_ID` | Cloud IM conversation (optional) | — |
-| `PRISMER_IM_TOKEN` | Cloud IM auth token (optional) | — |
-
-## Testing
+Use checks proportional to the change:
 
 ```bash
-npm test                              # All tests
-npx vitest run tests/agent.test.ts    # Single test
-npx vitest --coverage                 # Coverage report
+npm run typecheck
+npm test -- --reporter=dot
+npm run build:embedded
+
+cd rust
+cargo test --workspace
 ```
 
-## Submodule Usage (Main Project)
+Real-LLM and capability suites require explicit credentials/flags and may otherwise skip. The Rust suite also contains environment-sensitive network cases. Follow [TEST_COVERAGE.md](docs/operations/TEST_COVERAGE.md) for reproducible commands and interpretation; do not infer coverage percentages from test counts.
 
-In the main Prismer project, this repo is mounted as a submodule:
+## Development Rules
 
-```bash
-# In the main project root
-git submodule update --init docker/agent
-
-# Update to latest luminclaw
-cd docker/agent
-git pull origin main
-cd ../..
-git add docker/agent
-git commit -m "chore: update luminclaw submodule"
-```
-
-The Dockerfile.lumin in the main project references `docker/agent/` which maps to this repo.
-
-## Development Practices
-
-- **TypeScript strict mode** — All code is strictly typed
-- **Zod validation** — Runtime type safety for configs, events, schemas
-- **Zero heavy deps** — Only Zod in production; TypeScript/vitest in dev
-- **File-based memory** — No vector DB dependency, keyword-based recall
-- **OpenAI-compatible** — Works with any OpenAI-compatible LLM provider
+- Preserve existing user changes and keep runtime edits separate from documentation-only work.
+- Do not edit generated `dist/`, `node_modules/`, `rust/target/`, or workspace state.
+- Treat synchronous bash cancellation, dual-loop persistence, WebSocket task delivery, and approval wiring as known boundaries, not completed guarantees.
+- Keep Node-only imports out of `src/embedded.ts` and its transitive dependency graph.
+- Update current docs when API, task state, memory behavior, runtime parity, or verification results change.
+- Move completed designs and plans to `docs/archive/plans/`; do not use archived documents as current specifications.
